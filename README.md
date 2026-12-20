@@ -67,6 +67,7 @@ curl http://127.0.0.1:8788/api/summary
 | GET | `/api/models`, `/api/models/:id/versions` | Каталог опубликованных моделей и версий |
 | GET | `/api/versions/:id`, `/api/versions/:id/columns` | Метаданные версии и каталог полей |
 | POST | `/api/versions/:id/table` | Строки версии в форме, совместимой с BI (выбранные поля) |
+| GET | `/api/versions/:id/elements?elNum=…` | Свойства одного элемента по номеру или GUID для панели свойств вьюера |
 | GET | `/api/versions/:id/geometry` | Геометрия viewer постранично (`offset`, `limit`) |
 
 ## Хранение данных

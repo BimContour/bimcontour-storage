@@ -126,6 +126,19 @@ export async function registerRoutes(app, startedAt = Date.now()) {
     return store.fetchTable(req.params.versionId, fields);
   });
 
+  app.get('/api/versions/:versionId/elements', async (req) => {
+    const elNum = req.query?.elNum;
+    const guid = req.query?.guid;
+    if ((elNum === undefined || elNum === '') && (guid === undefined || guid === '')) {
+      throw badRequest('bad_request', 'Укажите elNum или guid элемента');
+    }
+    return store.getElement(req.params.versionId, { guid, elNum });
+  });
+
+  app.get('/api/versions/:versionId/elements/:guid', async (req) => store.getElement(req.params.versionId, {
+    guid: req.params.guid,
+  }));
+
   app.get('/api/versions/:versionId/geometry', async (req) => store.getGeometry(req.params.versionId, {
     offset: req.query?.offset,
     limit: req.query?.limit,

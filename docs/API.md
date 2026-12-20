@@ -134,6 +134,7 @@ retry после сетевого сбоя. Ответ: `{exportId, versionId, i
 | GET | `/api/versions/:versionId/columns` | `{versionId, items:[ "Pars.…", … ]}` — каталог полей для конструктора BI |
 | GET | `/api/columns?modelVersionId=…` | То же, алиас в стиле BI |
 | POST | `/api/versions/:versionId/table` | `{fields:[…]}` → `{rows:[…], isReady:true}`; фильтры и проекция полей на стороне хранилища |
+| GET | `/api/versions/:versionId/elements?elNum=…` или `/elements/:guid` | Один элемент для панели свойств: `{guid, elNum, revitId, name, type, category, properties, propertiesCount}`; `properties` — все выгруженные поля `Pars.*`, `Materials.*`, `Boundings.*` |
 | GET | `/api/versions/:versionId/geometry?offset=0&limit=5000` | `{versionId, modelId, total, offset, limit, items:[{guid, elNum, name, category, triangles, positions?, indices?, bounds?}]}` |
 
 Объект версии в каталоге:
@@ -150,4 +151,4 @@ retry после сетевого сбоя. Ответ: `{exportId, versionId, i
 `Type`, `Category`, `ElNum`, `ModelId`, `ModelName`, `ModelVersionId`, `IsRef` и только
 запрошенные поля из `data_json` (отсутствующие в строке ключи опускаются).
 
-Коды ошибок каталога: `404 model_not_found`, `404 version_not_found`, `400 bad_request`.
+Коды ошибок каталога: `404 model_not_found`, `404 version_not_found`, `404 element_not_found`, `400 bad_request`.

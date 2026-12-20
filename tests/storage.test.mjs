@@ -225,6 +225,23 @@ test('standalone storage: authorized upload, rows, geometry, versions and errors
   assert.equal(Object.hasOwn(table.body.rows[0], 'Pars.Нет'), false);
   assert.equal(table.body.rows[0].ModelVersionId, versionId);
 
+  // A viewer asks for one element's readable properties by ElNum or GUID.
+  const elementByNum = await call(`/versions/${versionId}/elements?elNum=1`);
+  assert.equal(elementByNum.status, 200);
+  assert.equal(elementByNum.body.guid, rows[0].Guid);
+  assert.equal(elementByNum.body.name, 'Демо-плита 1');
+  assert.equal(elementByNum.body.category, 'Перекрытия');
+  assert.equal(elementByNum.body.revitId, '1001');
+  assert.equal(elementByNum.body.properties['Pars.Объем'], '12.5');
+  assert.equal(elementByNum.body.properties['Guid'], undefined);
+  const elementByGuid = await call(`/versions/${versionId}/elements/${encodeURIComponent(rows[1].Guid)}`);
+  assert.equal(elementByGuid.status, 200);
+  assert.equal(elementByGuid.body.elNum, 2);
+  assert.equal(elementByGuid.body.properties['Pars.Площадь'], '8');
+  const missingElement = await call(`/versions/${versionId}/elements?elNum=99999`);
+  assert.equal(missingElement.status, 404);
+  assert.equal(missingElement.body.error.code, 'element_not_found');
+
   // Viewer geometry is paged, mesh and bounds are both preserved.
   const geometryPage = await call(`/versions/${versionId}/geometry?offset=1&limit=1`);
   assert.equal(geometryPage.status, 200);

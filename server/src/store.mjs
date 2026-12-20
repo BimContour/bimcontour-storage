@@ -616,6 +616,48 @@ export function fetchTable(versionId, fields = []) {
   return { rows, isReady: true };
 }
 
+/**
+ * One published element with all exported BI properties (for a viewer properties panel).
+ * Lookup is by GUID or by the version-local ElNum; base columns are returned separately
+ * from the Pars fields, Materials fields and Boundings fields.
+ */
+export function getElement(versionId, { guid, elNum } = {}) {
+  const version = getVersion(versionId);
+  if (!version) throw notFound('version_not_found', `Версия не найдена: ${versionId}`);
+  const d = db();
+  let row = null;
+  if (guid !== undefined && guid !== null && String(guid).trim()) {
+    row = d.prepare(`SELECT guid, el_num, revit_id, name, type, category, data_json
+      FROM version_elements WHERE version_id = ? AND guid = ?`).get(versionId, String(guid).trim());
+  } else if (elNum !== undefined && elNum !== null && String(elNum).trim() !== '') {
+    const num = Number(elNum);
+    if (!Number.isFinite(num)) throw badRequest('bad_request', 'elNum должен быть числом');
+    row = d.prepare(`SELECT guid, el_num, revit_id, name, type, category, data_json
+      FROM version_elements WHERE version_id = ? AND el_num = ? ORDER BY guid LIMIT 1`).get(versionId, num);
+  } else {
+    throw badRequest('bad_request', 'Укажите guid или elNum элемента');
+  }
+  if (!row) throw notFound('element_not_found', `Элемент не найден в версии ${versionId}`);
+  const data = parseJson(row.data_json, {});
+  const properties = {};
+  for (const [key, value] of Object.entries(data && typeof data === 'object' ? data : {})) {
+    if (BASE_COLUMNS.has(key) || value === null || value === undefined) continue;
+    properties[key] = value;
+  }
+  return {
+    versionId,
+    modelId: version.model_id,
+    guid: row.guid,
+    elNum: row.el_num,
+    revitId: row.revit_id ?? null,
+    name: row.name ?? '',
+    type: row.type ?? '',
+    category: row.category ?? '',
+    properties,
+    propertiesCount: Object.keys(properties).length,
+  };
+}
+
 /** Paged viewer geometry of a completed version, ordered by the BI element number. */
 export function getGeometry(versionId, { offset: offsetRaw = 0, limit: limitRaw = 5000 } = {}) {
   const version = getVersion(versionId);
