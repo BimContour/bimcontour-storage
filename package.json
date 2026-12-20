@@ -1,0 +1,20 @@
+{
+  "name": "@bimcontour/storage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "BimContour Storage — локальное хранилище BIM-данных и REST API для выгрузок из Revit",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/src/index.mjs",
+    "dev": "node server/src/index.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.9"
+  }
+}
