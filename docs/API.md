@@ -106,7 +106,7 @@ indices come in triples. A version without geometry still supports reports and t
 ```
 
 The request limit is 2,000 items by default (`BIMCONTOUR_STORAGE_MAX_GEOMETRY_ITEMS`), a 32 MB body,
-and 300,000 vertices per item. The response is `{exportId, versionId, received, geometryElements, state}`.
+and 450,000 vertices per item. The response is `{exportId, versionId, received, geometryElements, state}`.
 Returns `400 invalid_geometry` for malformed items and `400 geometry_batch_too_large` for too many items.
 
 ### 4. Publish the version
@@ -166,3 +166,31 @@ and `IsRef`, plus the requested fields found in `data_json`.
 
 Catalog errors include `404 model_not_found`, `404 version_not_found`, `404 element_not_found`,
 and `400 bad_request`.
+
+## Geometry v2
+
+The complete request accepts an optional non-negative integer `geometryExpected`.
+Storage compares it with the distinct uploaded GUID count and rejects unmatched
+geometry when the export includes rows. For exports with `metadata.geometryExported`
+set to true and a `metadata.geometrySkips` map of reason counts, the sum of skipped
+and uploaded shapes must equal the row count. HTTP 409 leaves publication pending.
+Retry a missing batch or abort an export with invalid identifiers. Existing clients
+can omit these additional fields.
+
+* `GET /api/versions/:id/geometry/v2/manifest` returns a gzip-compressed JSON directory
+  with format 2, versionId, metres, model bounds, total and ordered blocks. Each block
+  declares the SHA-256 of its uncompressed bytes, byte count and ordered element records.
+* `GET /api/versions/:id/geometry/v2/:index` returns the corresponding gzip block
+  (zero-based). Both endpoints use application/gzip, without HTTP Content-Encoding.
+  For each record read positions Float32 values and then indices UInt32 values, all
+  little endian. The two counts refer to scalar values. Bounds-only items use zero
+  scalars. Blocks target 2 MiB or 1,000 items. Large single meshes occupy their own block.
+* A missing directory returns 404. Use the existing paged geometry endpoint for v1.
+  It preserves original numeric values and element order even for packed versions.
+
+New publications pack automatically. To pack old versions, stop Storage, back up
+the SQLite database including any WAL, then run `node server/pack-geometry.mjs`
+with the same BIMCONTOUR_STORAGE_DATA_DIR. The command commits one version at a
+time and skips completed packs. Ensure there is free disk space for WAL and cache
+construction. SQLite reuses freed pages internally. A separate offline VACUUM is
+optional. Restore the backup before downgrading the server to pre-v2 code.

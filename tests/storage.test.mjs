@@ -173,6 +173,18 @@ test('standalone storage: authorized upload, rows, geometry, versions and errors
   assert.equal(invalidGeometry.status, 400);
   assert.equal(invalidGeometry.body.error.code, 'invalid_geometry');
 
+  const missingGeometry = await call(`/exports/${exportId}/complete`, {
+    method: 'POST', auth: true, body: { elementCount: 2, chunks: 1, geometryExpected: 3 },
+  });
+  assert.equal(missingGeometry.status, 409);
+  assert.equal(missingGeometry.body.error.code, 'geometry_incomplete');
+
+  const incompleteCoverage = await call(`/exports/${exportId}/complete`, {
+    method: 'POST', auth: true, body: { geometryExpected: 2,
+      metadata: { geometryExported: true, geometrySkips: { noMesh: 1 } } },
+  });
+  assert.equal(incompleteCoverage.body.error.code, 'geometry_coverage');
+
   const wrongCount = await call(`/exports/${exportId}/complete`, {
     method: 'POST', auth: true, body: { elementCount: 99 },
   });
@@ -180,7 +192,7 @@ test('standalone storage: authorized upload, rows, geometry, versions and errors
   assert.equal(wrongCount.body.error.code, 'count_mismatch');
 
   const completed = await call(`/exports/${exportId}/complete`, {
-    method: 'POST', auth: true, body: { elementCount: 2, chunks: 1 },
+    method: 'POST', auth: true, body: { elementCount: 2, chunks: 1, geometryExpected: 2 },
   });
   assert.equal(completed.status, 200);
   assert.equal(completed.body.state, 'completed');
@@ -293,6 +305,24 @@ test('standalone storage: authorized upload, rows, geometry, versions and errors
   const oldVersion = await call(`/versions/${versionId}`);
   assert.equal(oldVersion.status, 200);
   assert.equal(oldVersion.body.elements, 2);
+
+  const current = await call('/exports', {
+    method: 'POST', auth: true, body: { model: { name: 'Shape identity' } },
+  });
+  const origin = '/exports/' + current.body.exportId;
+  await call(origin + '/chunks/0', { method: 'PUT', auth: true, body: { rows: [rows[0]] } });
+  const orphan = { guid: 'missing-row', bounds: { min: [0,0,0], max: [1,1,1] } };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const upload = await call(origin + '/geometry', { method: 'PUT', auth: true, body: { items: [orphan] } });
+    assert.equal(upload.body.geometryElements, 1);
+  }
+  const invalid = await call(origin + '/complete', {
+    method: 'POST', auth: true, body: { geometryExpected: 1 },
+  });
+  assert.equal(invalid.body.error.code, 'geometry_orphan');
+  const unpublished = await call('/versions/' + current.body.exportId + '/geometry/v2/manifest');
+  assert.equal(unpublished.status, 404);
+  await call(origin, { method: 'DELETE', auth: true });
 
   const unknown = await call('/versions/bcv-missing');
   assert.equal(unknown.status, 404);
