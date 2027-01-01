@@ -1,4 +1,5 @@
 // SQLite schema and connection for BimContour Storage.
+import { geometrySchema } from './geometry.mjs';
 import Database from 'better-sqlite3';
 import { DB_PATH, ensureDirs } from './config.mjs';
 import { createLogger } from './log.mjs';
@@ -87,6 +88,7 @@ export function openDb() {
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.exec(SCHEMA);
+  db.exec(geometrySchema);
   log.info('SQLite открыта', { path: DB_PATH });
   return db;
 }

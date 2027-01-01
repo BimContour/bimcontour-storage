@@ -1,5 +1,6 @@
 // Business logic of BimContour Storage: upload sessions, immutable model versions,
 // data rows and optional viewer geometry. No Tangl Cloud dependencies.
+import { packVersion, legacyPage } from './geometry.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -283,8 +284,8 @@ function validateGeometryItem(item, index) {
   if (item.positions !== undefined) {
     const positions = item.positions;
     if (!Array.isArray(positions) || positions.length < 9 || positions.length % 3 !== 0
-      || positions.length > 3 * 300_000 || !positions.every(isFiniteNumber)) {
-      throw badRequest('invalid_geometry', `${position}: positions должен быть массивом чисел, кратно 3 (не более 300000 вершин)`);
+      || positions.length > 3 * 450_000 || !positions.every(value => isFiniteNumber(value) && Number.isFinite(Math.fround(value)))) {
+      throw badRequest('invalid_geometry', `${position}: positions должен быть массивом чисел, кратно 3 (не более 450000 вершин)`);
     }
     normalized.positions = positions;
     hasShape = true;
@@ -388,6 +389,21 @@ export function completeExport(exportId, body = {}) {
     throw badRequest('count_mismatch', `Клиент сообщил ${body.elementCount} элементов, на сервере ${uploadedRows}`);
   }
 
+  if (body.geometryExpected !== undefined) {
+    const expected = body.geometryExpected;
+    const actual = d.prepare('SELECT COUNT(*) AS n FROM version_geometry WHERE version_id=?').get(version.version_id).n;
+    if (!Number.isSafeInteger(expected) || expected < 0 || expected !== actual) {
+      throw conflict('geometry_incomplete', 'Geometry count mismatch', { expected, actual });
+    }
+    const skips = body.metadata?.geometrySkips;
+    if (skips !== undefined && body.metadata.geometryExported === true) {
+      const counts = isPlainObject(skips) ? Object.values(skips) : [-1];
+      if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)
+          || counts.reduce((sum, n) => sum + n, expected) !== uploadedRows) {
+        throw conflict('geometry_coverage', 'Each row must have geometry or a skip reason');
+      }
+    }
+  }
   const fieldSet = new Set();
   if (Array.isArray(body?.fields)) {
     for (const field of body.fields) {
@@ -457,6 +473,11 @@ export function completeExport(exportId, body = {}) {
   const geometryElements = d.prepare('SELECT COUNT(*) AS n FROM version_geometry WHERE version_id = ?')
     .get(version.version_id).n;
   d.transaction(() => {
+    if (body.geometryExpected !== undefined && inserted && d.prepare(`SELECT 1 FROM version_geometry g
+      LEFT JOIN version_elements e USING(version_id,guid) WHERE g.version_id=? AND e.guid IS NULL LIMIT 1`).get(version.version_id)) {
+      throw conflict('geometry_orphan', 'Geometry has no matching element');
+    }
+    packVersion(d, version.version_id);
     d.prepare(`UPDATE versions SET
         state = 'completed', version_index = ?, date = COALESCE(?, date), completed_at = ?,
         elements = ?, fields = ?, fields_json = ?, geometry_elements = ?, metadata_json = ?, error = NULL, updated_at = ?
@@ -665,6 +686,8 @@ export function getGeometry(versionId, { offset: offsetRaw = 0, limit: limitRaw 
   const offset = Math.max(0, Number.isInteger(Number(offsetRaw)) ? Number(offsetRaw) : 0);
   const limit = Math.min(20000, Math.max(1, Number.isInteger(Number(limitRaw)) ? Number(limitRaw) : 5000));
   const d = db();
+  const packed = legacyPage(d, version, offset, limit);
+  if (packed) return packed;
   const total = d.prepare('SELECT COUNT(*) AS n FROM version_geometry WHERE version_id = ?').get(versionId).n;
   const rows = d.prepare(`SELECT g.guid, g.data_json, g.triangles, e.el_num, e.name, e.category
     FROM version_geometry g

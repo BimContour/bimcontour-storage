@@ -1,4 +1,6 @@
 // HTTP contract of BimContour Storage (docs/API.md).
+import { getDb } from './db.mjs';
+import { readAsset } from './geometry.mjs';
 import { APP, STORAGE } from './config.mjs';
 import * as store from './store.mjs';
 import { ApiError, badRequest, notFound } from './errors.mjs';
@@ -138,6 +140,14 @@ export async function registerRoutes(app, startedAt = Date.now()) {
   app.get('/api/versions/:versionId/elements/:guid', async (req) => store.getElement(req.params.versionId, {
     guid: req.params.guid,
   }));
+
+  app.get('/api/versions/:versionId/geometry/v2/:part', async (req, reply) => {
+    const { versionId, part } = req.params;
+    if (!store.getVersion(versionId)) throw notFound('version_not_found', 'Unknown version');
+    if (part !== 'manifest' && !/^[0-9]{1,9}$/.test(part)) throw badRequest('bad_part', 'Invalid geometry block');
+    const payload = readAsset(getDb(), versionId, part === 'manifest' ? undefined : Number(part));
+    return reply.type('application/gzip').send(payload);
+  });
 
   app.get('/api/versions/:versionId/geometry', async (req) => store.getGeometry(req.params.versionId, {
     offset: req.query?.offset,
